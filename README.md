@@ -1,2 +1,2 @@
-# blakitchen-PI
+# blakitchen
 project penulisan ilmiah
