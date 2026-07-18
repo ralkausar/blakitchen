@@ -1,0 +1,70 @@
+'use client'
+import { usePathname, useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { createClient } from '@/lib/supabase/client'
+
+const navItems = [
+  { href: '/admin', label: 'Dashboard', icon: '🏠', exact: true },
+  { href: '/admin/menu', label: 'Menu', icon: '🍽️' },
+  { href: '/admin/orders', label: 'Pesanan', icon: '📋' },
+  { href: '/admin/trash', label: 'Trash', icon: '🗑️' },
+  { href: '/admin/settings', label: 'Pengaturan', icon: '⚙️' },
+]
+
+export default function Sidebar() {
+  const pathname = usePathname()
+  const router = useRouter()
+
+  const handleLogout = async () => {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    router.push('/admin/login')
+    router.refresh()
+  }
+
+  return (
+    <div style={{
+      width: '220px', minHeight: '100vh', background: '#1C1917',
+      display: 'flex', flexDirection: 'column', position: 'fixed',
+      left: 0, top: 0, zIndex: 100,
+    }}>
+      <div style={{ padding: '20px', borderBottom: '1px solid #292524', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <img
+          src="/logo.png"
+          alt="BlaKitchen"
+          style={{ width: '120px', height: 'auto', filter: 'invert(1)', opacity: 0.9 }}
+        />
+        <div style={{ fontSize: '10px', color: '#78716C', marginTop: '4px', letterSpacing: '0.05em', textTransform: 'uppercase' }}>Admin Panel</div>
+      </div>
+      <nav style={{ flex: 1, padding: '12px 0' }}>
+        {navItems.map((item) => {
+          const isActive = item.exact ? pathname === item.href : pathname.startsWith(item.href)
+          const isTrash = item.href === '/admin/trash'
+          return (
+            <Link key={item.href} href={item.href} style={{
+              display: 'flex', alignItems: 'center', gap: '10px',
+              padding: '11px 20px', fontSize: '13px', textDecoration: 'none',
+              fontWeight: isActive ? '700' : '500',
+              color: isActive ? (isTrash ? '#EF4444' : '#F97316') : '#A8A29E',
+              background: isActive ? (isTrash ? 'rgba(239,68,68,0.08)' : 'rgba(249,115,22,0.08)') : 'transparent',
+              borderRight: isActive ? `3px solid ${isTrash ? '#EF4444' : '#F97316'}` : '3px solid transparent',
+              transition: 'all 0.15s ease',
+            }}>
+              <span style={{ fontSize: '15px' }}>{item.icon}</span>
+              <span>{item.label}</span>
+            </Link>
+          )
+        })}
+      </nav>
+      <div style={{ padding: '20px', borderTop: '1px solid #292524' }}>
+        <button onClick={handleLogout} style={{
+          width: '100%', padding: '10px', background: 'transparent',
+          border: '1px solid #44403C', borderRadius: '8px',
+          fontSize: '13px', fontWeight: '600', color: '#78716C', cursor: 'pointer',
+        }}>
+          Keluar
+        </button>
+      </div>
+    </div>
+  )
+}

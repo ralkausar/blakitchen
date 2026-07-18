@@ -1,0 +1,136 @@
+import { NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+export const dynamic = 'force-dynamic'
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY
+
+// Step 1: Embed query pakai Gemini embedding model
+async function embedQuery(text) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${GEMINI_API_KEY}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'models/gemini-embedding-001',
+        content: { parts: [{ text }] }
+      })
+    }
+  )
+  const data = await res.json()
+  if (!data.embedding) throw new Error('Embedding gagal: ' + JSON.stringify(data))
+  return data.embedding.values
+}
+
+// Step 2: Retrieve dokumen relevan dari Supabase pgvector
+async function retrieveDocuments(queryEmbedding, location) {
+  const supabase = createAdminClient()
+  
+  const { data, error } = await supabase.rpc('match_documents', {
+    query_embedding: queryEmbedding,
+    match_threshold: 0.3,
+    match_count: 4
+  })
+
+  if (error) {
+    console.error('Retrieval error:', error)
+    return []
+  }
+
+  return data || []
+}
+
+// Step 3: Generate jawaban dengan Gemini menggunakan context dari retrieval
+function buildContents(systemPrompt, history, question) {
+  const contents = []
+  contents.push({ role: 'user', parts: [{ text: systemPrompt }] })
+  contents.push({ role: 'model', parts: [{ text: 'Baik, saya siap membantu pelanggan Blakitchen!' }] })
+  const chatHistory = (history || []).slice(1)
+  for (const msg of chatHistory) {
+    if (msg.role === 'user') contents.push({ role: 'user', parts: [{ text: msg.text }] })
+    else if (msg.role === 'bot') contents.push({ role: 'model', parts: [{ text: msg.text }] })
+  }
+  contents.push({ role: 'user', parts: [{ text: question }] })
+  return contents
+}
+
+async function generateAnswer(question, context, location, currency, history) {
+  const systemPrompt = `Kamu adalah asisten virtual Blakitchen, bisnis masakan rumahan Indonesia.
+Lokasi aktif sekarang: ${location} (mata uang: ${currency})
+
+Gunakan informasi berikut untuk menjawab pertanyaan pelanggan:
+---
+${context}
+---
+
+Instruksi:
+- Jawab dengan ramah dan natural dalam Bahasa Indonesia
+- Jawab singkat dan jelas, maksimal 3-4 kalimat
+- Gunakan informasi yang relevan dari konteks di atas
+- Jika ditanya harga, sebutkan harga sesuai lokasi aktif (${currency})
+- Jika tidak ada informasi yang relevan, arahkan ke WhatsApp admin
+- Jangan mengarang informasi yang tidak ada di konteks`
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: buildContents(systemPrompt, history, question),
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 400,
+        }
+      })
+    }
+  )
+  const data = await res.json()
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || 
+    'Maaf, saya tidak bisa menjawab saat ini. Silakan hubungi admin via WhatsApp.'
+}
+
+export async function POST(request) {
+  try {
+    const { message, location, currency, history = [] } = await request.json()
+
+    if (!message?.trim()) {
+      return NextResponse.json({ reply: 'Pertanyaan tidak boleh kosong.' })
+    }
+
+    // RAG Pipeline
+    // Step 1: Embed pertanyaan user
+    const queryEmbedding = await embedQuery(message)
+
+    // Step 2: Retrieve dokumen relevan dari knowledge base
+    const relevantDocs = await retrieveDocuments(queryEmbedding, location)
+
+    // Step 3: Augment — gabungkan dokumen jadi context
+    let context = ''
+    if (relevantDocs.length > 0) {
+      context = relevantDocs
+        .map((doc, i) => `[Dokumen ${i + 1} - similarity: ${doc.similarity?.toFixed(2)}]\n${doc.content}`)
+        .join('\n\n')
+    } else {
+      // Fallback: ambil semua dokumen kalau tidak ada yang relevan
+      const supabase = createAdminClient()
+      const { data } = await supabase
+        .from('knowledge_base')
+        .select('content')
+        .limit(3)
+      context = data?.map(d => d.content).join('\n\n') || 'Informasi tidak tersedia.'
+    }
+
+    // Step 4: Generate jawaban dengan context
+    const reply = await generateAnswer(message, context, location, currency, history)
+
+    return NextResponse.json({ reply })
+
+  } catch (err) {
+    console.error('RAG Chat error:', err)
+    return NextResponse.json({
+      reply: 'Maaf, terjadi kesalahan. Silakan hubungi admin via WhatsApp ya!'
+    })
+  }
+}
