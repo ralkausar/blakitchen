@@ -9,8 +9,7 @@ export default function HomePage() {
   const [location, setLocation] = useState(null)
   const [menus, setMenus] = useState([])
   const [loading, setLoading] = useState(true)
-  const [activeCategory, setActiveCategory] = useState('semua')
-  const [search, setSearch] = useState('')
+    const [search, setSearch] = useState('')
   const [showDropdown, setShowDropdown] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const t = useTranslation(location)
@@ -21,15 +20,7 @@ export default function HomePage() {
     window.addEventListener('resize', checkMobile)
     return () => window.removeEventListener('resize', checkMobile)
   }, [])
-
-  const categories = [
-    { value: 'semua', label: 'Semua' },
-    { value: 'makanan_ringan', label: 'Makanan Ringan' },
-    { value: 'makanan_berat', label: 'Makanan Berat' },
-    { value: 'minuman', label: 'Minuman' },
-  ]
-
-  const testimoni = [
+const testimoni = [
     { nama: 'Andi S.', pesan: 'Cirengnya enak banget, crispy di luar lembut di dalam!', bintang: 5 },
     { nama: 'Rina W.', pesan: 'Mie ayamnya mantap, porsi besar dan harga terjangkau.', bintang: 5 },
     { nama: 'Budi P.', pesan: 'Ceker merconnya juara! Pedasnya pas banget.', bintang: 5 },
@@ -62,7 +53,7 @@ export default function HomePage() {
   }
 
   const filteredMenus = menus.filter(m => {
-    const matchCat = activeCategory === 'semua' || m.category === activeCategory
+    const matchCat = true
     const matchSearch = m.name.toLowerCase().includes(search.toLowerCase())
     return matchCat && matchSearch
   })
@@ -167,15 +158,6 @@ export default function HomePage() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
             <h2 style={{ fontSize: '20px', fontWeight: '700', color: '#111827' }}>{t.home_menu_tersedia}</h2>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {categories.map(cat => (
-                <button
-                  key={cat.value}
-                  onClick={() => setActiveCategory(cat.value)}
-                  style={{ padding: '6px 16px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', cursor: 'pointer', border: activeCategory === cat.value ? 'none' : '1px solid #e5e7eb', backgroundColor: activeCategory === cat.value ? '#F97316' : '#fff', color: activeCategory === cat.value ? '#fff' : '#6b7280' }}
-                >
-                  {cat.label}
-                </button>
-              ))}
             </div>
           </div>
           {loading ? (
@@ -244,6 +226,9 @@ export default function HomePage() {
             <div style={{ marginTop: '16px' }}>
               <a href="https://instagram.com/blakitchen.my" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', backgroundColor: '#F97316', color: '#fff', padding: '10px 20px', borderRadius: '20px', fontSize: '13px', fontWeight: '700', textDecoration: 'none' }}>
                 📸 Follow @blakitchen.my
+              </a>
+              <a href="/help" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', backgroundColor: 'transparent', border: '1.5px solid #fff', color: '#fff', padding: '10px 20px', borderRadius: '20px', fontSize: '13px', fontWeight: '700', textDecoration: 'none', marginLeft: '12px' }}>
+                🙋 Pusat Bantuan & FAQ
               </a>
             </div>
           </div>

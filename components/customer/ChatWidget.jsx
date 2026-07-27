@@ -5,20 +5,20 @@ import { useState, useEffect, useRef } from 'react'
 // ─── Konfigurasi bahasa berdasarkan lokasi ───────────────────────────────────
 const LANG = {
   Malaysia: {
-    greeting: `Halo! Saya asisten virtual Blakitchen 👋\nMahu tanya pasal menu, harga, jadual, atau cara order?`,
+    greeting: `Halo! Saya Miky 👋\nMenu & Info Kitchen You — di sini untuk bantu jawab soalan tentang menu, harga, jadual, atau cara order!`,
     suggestions: ['Menu apa ye?', 'Bila nak buka?', 'Info akaun bank', 'Cara nak order'],
     placeholder: 'Taip soalan anda...',
     typing: 'Sedang menaip...',
     error: 'Maaf, berlaku ralat. Sila cuba lagi.',
-    online: '● Dalam talian · Powered by Gemini AI',
+    online: '● Dalam talian · Asisten Virtual Blakitchen',
   },
   Indonesia: {
-    greeting: `Halo! Saya asisten virtual Blakitchen 👋\nMau tanya soal menu, harga, jadwal, atau cara order?`,
+    greeting: `Halo! Saya Miky 👋\nMenu & Info Kitchen You — siap bantu jawab pertanyaan soal menu, harga, jadwal, atau cara order!`,
     suggestions: ['Menu apa saja?', 'Kapan buka?', 'Info rekening', 'Cara order'],
     placeholder: 'Ketik pertanyaanmu...',
     typing: 'Mengetik...',
     error: 'Maaf, terjadi error. Silakan coba lagi.',
-    online: '● Online · Powered by Gemini AI',
+    online: '● Online · Asisten Virtual Blakitchen',
   },
 }
 
@@ -41,8 +41,14 @@ export default function ChatWidget({ location }) {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const messagesEndRef = useRef(null)
+  const sessionIdRef = useRef(null)
 
-  // Reset pesan pembuka ketika lokasi berubah
+  useEffect(() => {
+    if (!sessionIdRef.current) {
+      sessionIdRef.current = 'session_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9)
+    }
+  }, [])
+
   useEffect(() => {
     const newLang = getLang(location)
     setMessages([{ role: 'bot', text: newLang.greeting }])
@@ -68,7 +74,8 @@ export default function ChatWidget({ location }) {
           message: userText,
           location: location?.name || 'Indonesia',
           currency: location?.currency || 'Rp',
-          history: messages
+          history: messages,
+          sessionId: sessionIdRef.current
         })
       })
       const data = await res.json()
@@ -108,10 +115,10 @@ export default function ChatWidget({ location }) {
               borderRadius: '50%',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: '18px'
-            }}>🤖</div>
+            }}><img src="/logo.png" alt="Blakitchen" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /></div>
             <div>
               <div style={{ fontSize: '13px', fontWeight: '700', color: '#fff' }}>
-                Asisten Blakitchen
+                Miky
               </div>
               <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.85)' }}>
                 {currentLang.online}
@@ -141,7 +148,7 @@ export default function ChatWidget({ location }) {
                     background: 'linear-gradient(135deg, #F97316, #ea580c)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: '13px', flexShrink: 0
-                  }}>🤖</div>
+                  }}><img src="/logo.png" alt="Blakitchen" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /></div>
                 )}
                 <div style={{
                   maxWidth: '220px', padding: '9px 12px',
@@ -162,7 +169,7 @@ export default function ChatWidget({ location }) {
                   width: '26px', height: '26px', borderRadius: '50%',
                   background: 'linear-gradient(135deg, #F97316, #ea580c)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px'
-                }}>🤖</div>
+                }}><img src="/logo.png" alt="Blakitchen" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /></div>
                 <div style={{
                   padding: '10px 14px', borderRadius: '14px 14px 14px 3px',
                   backgroundColor: '#fff', border: '1px solid #f3f4f6',

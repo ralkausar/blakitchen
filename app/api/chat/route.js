@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getActiveKitchenAndLocation } from '@/lib/getActiveKitchen'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,6 @@ const CATEGORY_LABEL = {
   makanan_ringan: 'Makanan Ringan',
   makanan_penutup: 'Makanan Penutup',
   minuman: 'Minuman',
-  // fallback kategori lama (jika ada data lama)
   nasi: 'Makanan Berat',
   mie: 'Makanan Berat',
   mie_ayam: 'Makanan Berat',
@@ -26,7 +26,6 @@ const CATEGORY_LABEL = {
   cireng: 'Makanan Ringan',
   lainnya: 'Lainnya',
 }
-// ─────────────────────────────────────────────────────────────────────────────
 
 async function embedQuery(text) {
   const res = await fetch(
@@ -59,19 +58,33 @@ async function retrieveDocuments(queryEmbedding) {
   return data || []
 }
 
-// ─── Ambil semua menu real-time dari tabel menus ─────────────────────────────
-async function fetchMenusContext(useMalay) {
+// ─── Ambil menu real-time HANYA untuk lokasi aktif ──────────────────────────
+async function fetchMenusContext(useMalay, kitchenId) {
   const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('menus')
     .select('name, description, price_my, price_id, category, is_available')
+    .eq('kitchen_id', kitchenId)
+    .is('deleted_at', null)
     .order('category')
 
   if (error || !data || data.length === 0) return ''
 
-  // Kelompokkan per kategori
+  const activeCountry = useMalay ? 'MY' : 'ID'
+
+  const filtered = data.filter(item => {
+    if (!item.countries || item.countries.length === 0) {
+      return useMalay
+        ? item.price_my && Number(item.price_my) > 0
+        : item.price_id && Number(item.price_id) > 0
+    }
+    return item.countries.includes(activeCountry)
+  })
+
+  if (filtered.length === 0) return ''
+
   const grouped = {}
-  for (const item of data) {
+  for (const item of filtered) {
     const cat = CATEGORY_LABEL[item.category] || item.category || 'Lainnya'
     if (!grouped[cat]) grouped[cat] = []
     grouped[cat].push(item)
@@ -83,15 +96,24 @@ async function fetchMenusContext(useMalay) {
     for (const item of items) {
       const status = item.is_available === false ? '(Habis)' : '(Tersedia)'
       const price = useMalay
-        ? `RM ${item.price_my}`
+        ? `RM ${parseFloat(item.price_my).toFixed(2)}`
         : `Rp ${Number(item.price_id).toLocaleString('id-ID')}`
-      lines.push(`- ${item.name} ${status}: ${price} — ${item.description}`)
+      lines.push(`- ${item.name} ${status}: ${price}`)
+    }
+  }
+
+  lines.push('\n[Detail menu jika ditanya lebih lanjut]')
+  for (const item of filtered) {
+    if (item.description) {
+      const price = useMalay
+        ? `RM ${parseFloat(item.price_my).toFixed(2)}`
+        : `Rp ${Number(item.price_id).toLocaleString('id-ID')}`
+      lines.push(`- ${item.name} (${price}): ${item.description}`)
     }
   }
 
   return lines.join('\n')
 }
-// ─────────────────────────────────────────────────────────────────────────────
 
 function formatHistory(history) {
   if (!history || history.length === 0) return ''
@@ -103,60 +125,63 @@ function formatHistory(history) {
 async function generateAnswer(question, ragContext, menuContext, location, currency, history) {
   const useMalay = isMalaysia(location)
   const historyText = formatHistory(history)
+  const locationLabel = useMalay ? 'Malaysia' : 'Indonesia'
 
   const systemPrompt = useMalay
-    ? `Anda adalah asisten virtual Blakitchen, perniagaan masakan rumahan.
-Lokasi aktif sekarang: ${location} (mata wang: ${currency})
+    ? `Anda adalah asisten virtual Blakitchen, perniagaan masakan rumahan Indonesia.
+Lokasi aktif sekarang: ${locationLabel} (mata wang: ${currency})
+PENTING: Anda HANYA boleh menyebut menu dan harga yang ada dalam SENARAI MENU DI BAWAH. Jangan sebut mana-mana menu atau harga yang tidak ada dalam senarai ini.
 
-== SENARAI MENU TERKINI (DATA LANGSUNG DARI SISTEM) ==
-${menuContext || 'Tiada data menu tersedia.'}
+== SENARAI MENU TERKINI UNTUK ${locationLabel.toUpperCase()} (DATA LANGSUNG DARI SISTEM - SELALU GUNAKAN INI UNTUK SOALAN MENU/HARGA) ==
+${menuContext || 'Tiada menu tersedia buat masa ini.'}
 == AKHIR SENARAI MENU ==
 
-== MAKLUMAT TAMBAHAN ==
+== MAKLUMAT UMUM (CARA ORDER, FAQ, KONTAK, DLL) ==
 ${ragContext || 'Tiada maklumat tambahan.'}
-== AKHIR MAKLUMAT TAMBAHAN ==
+== AKHIR MAKLUMAT UMUM ==
 
-${historyText ? `Sejarah perbualan sebelum ini:
----
-${historyText}
----` : ''}
+${historyText ? `Sejarah perbualan:\n---\n${historyText}\n---` : ''}
 
-Arahan:
-- WAJIB jawab dalam Bahasa Melayu Malaysia sepenuhnya
-- Gunakan sapaan "Anda" dan gaya bahasa mesra dan sopan
-- Jawab ringkas dan jelas, maksimum 3-4 ayat
-- Untuk soalan tentang menu atau harga, UTAMAKAN data dari SENARAI MENU TERKINI di atas
-- Harga yang betul untuk lokasi Malaysia adalah harga RM (price_my)
-- Jika item statusnya (Habis), beritahu pelanggan item tersebut sedang tidak tersedia
-- Jika tiada maklumat yang relevan, arahkan ke WhatsApp admin
-- Jangan mengarang maklumat yang tiada dalam konteks`
+Arahan WAJIB:
+1. Jawab dalam Bahasa Melayu Malaysia sepenuhnya
+2. Gunakan sapaan "Anda" dan gaya bahasa mesra
+3. Untuk SEMUA soalan tentang menu, harga, atau ketersediaan — WAJIB gunakan SENARAI MENU TERKINI sahaja
+4. JANGAN sebut menu atau harga dari sumber lain atau dari memori anda
+5. Jika menu tidak ada dalam senarai, katakan ia tidak tersedia di ${locationLabel}
+6. Item bertanda (Habis) tidak boleh dipesan
+7. Semasa ditanya senarai menu atau harga — tunjukkan HANYA nama dan harga, TANPA penerangan
+8. Semasa ditanya detail satu menu (contoh: "cireng ayam tu apa?") — sebutkan penerangannya dari [Detail menu jika ditanya lebih lanjut]
+9. Jawab LENGKAP — jika ditanya semua menu, senaraikan SEMUA menu beserta harga
+10. Jangan potong jawaban di tengah
+11. Jika tiada maklumat relevan, arahkan ke WhatsApp admin`
 
     : `Kamu adalah asisten virtual Blakitchen, bisnis masakan rumahan Indonesia.
-Lokasi aktif sekarang: ${location} (mata uang: ${currency})
+Lokasi aktif sekarang: ${locationLabel} (mata uang: ${currency})
+PENTING: Kamu HANYA boleh menyebut menu dan harga yang ada dalam DAFTAR MENU DI BAWAH. Jangan sebut menu atau harga yang tidak ada dalam daftar ini.
 
-== DAFTAR MENU TERKINI (DATA LANGSUNG DARI SISTEM) ==
-${menuContext || 'Tidak ada data menu tersedia.'}
+== DAFTAR MENU TERKINI UNTUK ${locationLabel.toUpperCase()} (DATA LANGSUNG DARI SISTEM - SELALU GUNAKAN INI UNTUK PERTANYAAN MENU/HARGA) ==
+${menuContext || 'Tidak ada menu tersedia saat ini.'}
 == AKHIR DAFTAR MENU ==
 
-== INFORMASI TAMBAHAN ==
+== INFORMASI UMUM (CARA ORDER, FAQ, KONTAK, DLL) ==
 ${ragContext || 'Tidak ada informasi tambahan.'}
-== AKHIR INFORMASI TAMBAHAN ==
+== AKHIR INFORMASI UMUM ==
 
-${historyText ? `Riwayat percakapan sebelumnya:
----
-${historyText}
----` : ''}
+${historyText ? `Riwayat percakapan:\n---\n${historyText}\n---` : ''}
 
-Instruksi:
-- Jawab dengan ramah dan natural dalam Bahasa Indonesia
-- Jawab singkat dan jelas, maksimal 3-4 kalimat
-- Untuk pertanyaan tentang menu atau harga, UTAMAKAN data dari DAFTAR MENU TERKINI di atas
-- Harga yang benar untuk lokasi Indonesia adalah harga Rp (price_id)
-- Jika item statusnya (Habis), beritahu pelanggan item tersebut sedang tidak tersedia
-- Jika tidak ada informasi yang relevan, arahkan ke WhatsApp admin
-- Jangan mengarang informasi yang tidak ada di konteks`
+Instruksi WAJIB:
+1. Jawab dalam Bahasa Indonesia yang ramah dan natural
+2. Untuk SEMUA pertanyaan tentang menu, harga, atau ketersediaan — WAJIB gunakan DAFTAR MENU TERKINI saja
+3. JANGAN sebut menu atau harga dari sumber lain atau dari memori kamu
+4. Jika menu tidak ada dalam daftar, katakan tidak tersedia di ${locationLabel}
+5. Item bertanda (Habis) tidak bisa dipesan, beritahu pelanggan
+6. Saat ditanya daftar menu atau harga — tampilkan HANYA nama dan harga, TANPA deskripsi
+7. Saat ditanya detail satu menu spesifik (contoh: "cireng ayam itu apa?") — sebutkan deskripsinya dari bagian [Detail menu jika ditanya lebih lanjut]
+8. Jawab LENGKAP — jika ditanya semua menu, sebutkan SEMUA menu yang tersedia beserta harganya
+9. Jangan potong jawaban di tengah
+10. Jika tidak ada informasi relevan, arahkan ke WhatsApp admin`
 
-  const questionLabel = useMalay ? 'Soalan pelanggan sekarang' : 'Pertanyaan pelanggan saat ini'
+  const questionLabel = useMalay ? 'Soalan pelanggan' : 'Pertanyaan pelanggan'
 
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
@@ -169,8 +194,8 @@ Instruksi:
           parts: [{ text: systemPrompt + `\n\n${questionLabel}: ` + question }]
         }],
         generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 400,
+          temperature: 0.2,
+          maxOutputTokens: 1500,
         }
       })
     }
@@ -184,9 +209,27 @@ Instruksi:
   return data.candidates?.[0]?.content?.parts?.[0]?.text || fallback
 }
 
+// ─── Simpan log percakapan ke Supabase ──────────────────────────────────────
+async function logChatToDatabase(sessionId, userMessage, botResponse, location) {
+  try {
+    const supabase = createAdminClient()
+    const { error } = await supabase.from('chatbot_logs').insert({
+      session_id: sessionId || 'unknown',
+      user_message: userMessage,
+      bot_response: botResponse,
+      location_context: location || 'Indonesia'
+    })
+    if (error) {
+      console.error('Gagal simpan chatbot log:', error)
+    }
+  } catch (err) {
+    console.error('Gagal simpan chatbot log:', err)
+  }
+}
+
 export async function POST(request) {
   try {
-    const { message, location, currency, history } = await request.json()
+    const { message, location, currency, history, sessionId } = await request.json()
 
     const useMalay = isMalaysia(location)
 
@@ -198,15 +241,22 @@ export async function POST(request) {
       })
     }
 
-    // Jalankan embedding + fetch menu secara paralel agar lebih cepat
+let kitchen
+    try {
+      const result = await getActiveKitchenAndLocation()
+      kitchen = result.kitchen
+    } catch (err) {
+      return NextResponse.json({ reply: 'Maaf, layanan sedang tidak tersedia saat ini.' })
+    }
+
+    // Jalankan embedding + fetch menu secara paralel
     const [queryEmbedding, menuContext] = await Promise.all([
       embedQuery(message),
-      fetchMenusContext(useMalay)
+      fetchMenusContext(useMalay, kitchen.id)
     ])
 
     const relevantDocs = await retrieveDocuments(queryEmbedding)
 
-    // RAG context dari knowledge_base (info umum: cara order, pembayaran, dll)
     let ragContext = ''
     if (relevantDocs.length > 0) {
       ragContext = relevantDocs
@@ -217,11 +267,15 @@ export async function POST(request) {
       const { data } = await supabase
         .from('knowledge_base')
         .select('content')
+        .eq('kitchen_id', kitchen.id)
         .limit(3)
       ragContext = data?.map(d => d.content).join('\n\n') || ''
     }
 
     const reply = await generateAnswer(message, ragContext, menuContext, location, currency, history)
+
+    // Simpan log percakapan ke Supabase (tidak menunggu, tidak blocking response ke user)
+    logChatToDatabase(sessionId, message, reply, location)
 
     return NextResponse.json({ reply })
 

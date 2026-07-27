@@ -24,7 +24,7 @@ export type Menu = {
   updated_at: string
 }
 
-export type OrderStatus = 'pending' | 'paid' | 'processing' | 'ready' | 'done' | 'cancelled'
+export type OrderStatus = 'pending' | 'verified' | 'processing' | 'ready' | 'completed' | 'cancelled'
 export type PickupMethod = 'self_pickup' | 'runner'
 
 export type Order = {

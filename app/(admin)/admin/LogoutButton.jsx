@@ -7,6 +7,9 @@ export default function LogoutButton() {
   const router = useRouter()
 
   const handleLogout = async () => {
+    // Nonaktifkan kitchen ini DULU, selagi masih login
+    await fetch('/api/admin/deactivate-kitchen', { method: 'POST' })
+
     const supabase = createClient()
     await supabase.auth.signOut()
     router.push('/admin/login')

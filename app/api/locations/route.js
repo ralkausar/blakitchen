@@ -1,23 +1,12 @@
-import { createClient } from '@supabase/supabase-js'
-
-export const dynamic = 'force-dynamic'
+import { getActiveKitchenAndLocation } from '@/lib/getActiveKitchen'
 import { NextResponse } from 'next/server'
+export const dynamic = 'force-dynamic'
 
 export async function GET() {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  )
-
-  const { data, error } = await supabase
-    .from('locations')
-    .select('*')
-    .eq('is_active', true)
-    .single()
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+  try {
+    const { location } = await getActiveKitchenAndLocation()
+    return NextResponse.json({ location })
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 404 })
   }
-
-  return NextResponse.json({ location: data })
 }

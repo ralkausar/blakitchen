@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getActiveKitchenAndLocation } from '@/lib/getActiveKitchen'
 import { NextResponse } from 'next/server'
 export const dynamic = 'force-dynamic'
 
@@ -7,22 +8,19 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url)
   const category = searchParams.get('category')
 
-  const { data: locationData, error: locError } = await supabase
-    .from('locations')
-    .select('name, currency')
-    .eq('is_active', true)
-    .single()
-
-  if (locError) {
-    return NextResponse.json({ error: locError.message }, { status: 500 })
+  let kitchen, location
+  try {
+    ({ kitchen, location } = await getActiveKitchenAndLocation())
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 500 })
   }
 
-  // Pakai 'name' bukan 'currency' — konsisten dengan admin
-  const countryCode = locationData.name === 'Malaysia' ? 'MY' : 'ID'
+  const countryCode = location.name === 'Malaysia' ? 'MY' : 'ID'
 
   let query = supabase
     .from('menus')
     .select('*')
+    .eq('kitchen_id', kitchen.id)
     .contains('countries', [countryCode])
     .is('deleted_at', null)
     .order('created_at', { ascending: true })

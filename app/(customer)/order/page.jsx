@@ -36,6 +36,31 @@ export default function OrderPage() {
     return 'Rp ' + Number(val).toLocaleString('id-ID')
   }
 
+  const renderPaymentInfo = (text, opts = {}) => {
+    if (!text) return null
+    const clean = text.replace(/\\n/g, '\n').replace(/\n{2,}/g, '\n')
+    const lines = clean.split('\n').map(l => l.trim()).filter(Boolean)
+    const noteKeywords = ['harga belum', 'ongkir', 'ongkos kirim']
+    const mainLines = lines.filter(l => !noteKeywords.some(k => l.toLowerCase().includes(k)))
+    const noteLines = lines.filter(l => noteKeywords.some(k => l.toLowerCase().includes(k)))
+    const mainColor = opts.mainColor || '#374151'
+    const noteColor = opts.noteColor || '#9CA3AF'
+    return (
+      <>
+        {mainLines.map((line, i) => (
+          <div key={'m' + i} style={{ color: mainColor, fontWeight: i === 0 ? '700' : '500', fontSize: opts.fontSize || '13px', lineHeight: '1.6' }}>{line}</div>
+        ))}
+        {noteLines.length > 0 && (
+          <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed ' + (opts.borderColor || '#E5E7EB') }}>
+            {noteLines.map((line, i) => (
+              <div key={'n' + i} style={{ color: noteColor, fontSize: '11px', fontStyle: 'italic', lineHeight: '1.5' }}>{line}</div>
+            ))}
+          </div>
+        )}
+      </>
+    )
+  }
+
   const totalPrice = items.reduce((sum, item) => {
     const price = currency === 'RM' ? (item.price_rm || item.price_my) : (item.price_rp || item.price_id)
     return sum + (price || 0) * item.qty
@@ -167,8 +192,11 @@ export default function OrderPage() {
 
         {location && (
           <div style={{ background: '#FFF7ED', border: '1px solid #FED7AA', borderRadius: '12px', padding: '12px 16px', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '18px' }}>{location.currency === 'RM' ? '🇲🇾' : '🇮🇩'}</span>
-            <span style={{ color: '#92400E', fontSize: '14px' }}>{t.order_melayani} <strong>{location.currency === 'RM' ? 'Malaysia' : 'Indonesia'}</strong> — {location.payment_info}</span>
+            <span style={{ fontSize: '18px', lineHeight: '1' }}>{location.currency === 'RM' ? '🇲🇾' : '🇮🇩'}</span>
+            <div style={{ flex: 1 }}>
+              <div style={{ color: '#92400E', fontSize: '14px', fontWeight: '700', marginBottom: '4px' }}>{t.order_melayani} {location.currency === 'RM' ? 'Malaysia' : 'Indonesia'}</div>
+              {renderPaymentInfo(location.payment_info, { mainColor: '#92400E', noteColor: '#B45309', borderColor: '#FED7AA', fontSize: '13px' })}
+            </div>
           </div>
         )}
 
@@ -314,7 +342,7 @@ export default function OrderPage() {
               {location && location.payment_info && (
                 <div style={{ background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: '10px', padding: '14px', marginBottom: '20px' }}>
                   <p style={{ fontSize: '12px', fontWeight: '700', color: '#6B7280', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t.order_info_pembayaran}</p>
-                  <p style={{ fontSize: '13px', color: '#374151', whiteSpace: 'pre-line', lineHeight: '1.6', marginBottom: '8px' }}>{location.payment_info}</p>
+                  <div style={{ marginBottom: '8px' }}>{renderPaymentInfo(location.payment_info)}</div>
                   <p style={{ fontSize: '12px', color: '#9CA3AF' }}>{t.order_kode_pesanan_label}: <span style={{ fontFamily: 'monospace', fontWeight: '700', color: '#F97316' }}>{orderCode}</span></p>
                 </div>
               )}

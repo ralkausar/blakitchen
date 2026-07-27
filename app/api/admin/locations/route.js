@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getKitchenId } from '@/lib/supabase/getKitchenId'
 import { NextResponse } from 'next/server'
 
 export async function GET() {
@@ -10,10 +11,18 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  let kitchenId
+  try {
+    kitchenId = await getKitchenId()
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 401 })
+  }
+
   const adminClient = createAdminClient()
   const { data, error } = await adminClient
     .from('locations')
     .select('*')
+    .eq('kitchen_id', kitchenId)
     .order('name', { ascending: true })
 
   if (error) {
@@ -31,6 +40,13 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  let kitchenId
+  try {
+    kitchenId = await getKitchenId()
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 401 })
+  }
+
   const { id } = await request.json()
 
   if (!id) {
@@ -39,9 +55,11 @@ export async function POST(request) {
 
   const adminClient = createAdminClient()
 
+  // Hanya nonaktifkan lokasi milik kitchen yang sama — bukan lokasi kitchen lain
   const { error: deactivateError } = await adminClient
     .from('locations')
     .update({ is_active: false })
+    .eq('kitchen_id', kitchenId)
     .neq('id', id)
 
   if (deactivateError) {
@@ -52,6 +70,7 @@ export async function POST(request) {
     .from('locations')
     .update({ is_active: true })
     .eq('id', id)
+    .eq('kitchen_id', kitchenId)
     .select()
     .single()
 

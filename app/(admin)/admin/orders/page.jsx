@@ -225,9 +225,12 @@ export default function OrdersAdminPage() {
               {/* Item Pesanan */}
               <div style={{ marginBottom: '20px' }}>
                 <div style={{ fontSize: '11px', fontWeight: '700', color: '#9CA3AF', textTransform: 'uppercase', marginBottom: '8px' }}>Item Dipesan</div>
-                {selected.order_items?.map(item => (
-                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #F3F4F6', fontSize: '13px' }}>
-                    <span style={{ color: '#1A1A1A' }}>{item.menu_name} <span style={{ color: '#9CA3AF' }}>×{item.qty}</span></span>
+               {selected.order_items?.map(item => (
+                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '8px 0', borderBottom: '1px solid #F3F4F6', fontSize: '13px' }}>
+                    <div>
+                      <span style={{ color: '#1A1A1A' }}>{item.menu_name} <span style={{ color: '#9CA3AF' }}>×{item.qty}</span></span>
+                      {item.note && <div style={{ fontSize: '11px', color: '#F97316', marginTop: '2px' }}>Catatan: {item.note}</div>}
+                    </div>
                     <span style={{ fontWeight: '600', color: '#1A1A1A' }}>{selected.currency} {Number(item.price).toLocaleString()}</span>
                   </div>
                 ))}

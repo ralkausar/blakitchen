@@ -45,7 +45,7 @@ export default function TentangKamiPage() {
 
       {/* HERO */}
       <div style={{ position: 'relative', padding: '80px 48px', overflow: 'hidden' }}>
-        <img src="/hero-cara-order.jpg" alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }} />
+        
         <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)' }} />
         <div style={{ position: 'relative', zIndex: 1, maxWidth: '1080px', margin: '0 auto' }}>
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: isMobile ? '24px' : '48px', alignItems: 'center', marginBottom: isMobile ? '24px' : '48px' }}>
@@ -65,7 +65,7 @@ export default function TentangKamiPage() {
 
       {/* STORY */}
       <div style={{ position: 'relative', padding: '80px 48px', overflow: 'hidden' }}>
-        <img src="/hero-cara-order.jpg" alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center bottom' }} />
+        
         <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)' }} />
         <div style={{ position: 'relative', zIndex: 1, maxWidth: '1080px', margin: '0 auto', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: isMobile ? '24px' : '48px', alignItems: 'center' }}>
           <div>

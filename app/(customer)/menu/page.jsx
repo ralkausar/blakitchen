@@ -70,9 +70,10 @@ export default function MenuPage() {
   }
 
 const sections = [
-  { label: 'Makanan Ringan', categories: ['makanan_ringan'] },
-  { label: 'Makanan Berat', categories: ['makanan_berat'] },
-  { label: 'Minuman', categories: ['minuman'] },
+  { label: 'Makanan Berat', categories: ['Makanan Berat'] },
+  { label: 'Makanan Ringan', categories: ['Makanan Ringan'] },
+  { label: 'Minuman', categories: ['Minuman'] },
+  { label: 'Tambahan', categories: ['Tambahan'] },
 ]
 
   return (

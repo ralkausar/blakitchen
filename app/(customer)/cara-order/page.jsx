@@ -52,12 +52,12 @@ export default function CaraOrderPage() {
       {/* HERO - foto terang, teks hitam, rounded, margin */}
       <div style={{ padding: '0 48px', marginTop: '8px' }}>
         <div style={{ position: 'relative', borderRadius: '20px', overflow: 'hidden', minHeight: '380px', display: 'flex', alignItems: 'center' }}>
-          <img src="/hero-cara-order.jpg" alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'brightness(1.15)' }} />
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.4)' }} />
+          
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.85)' }} />
           <div style={{ position: 'relative', zIndex: 1, padding: '48px', maxWidth: '560px' }}>
-            <p style={{ fontSize: '15px', color: '#374151', margin: '0 0 8px 0' }}>Halo , warga {country}</p>
-            <h1 style={{ fontSize: '42px', fontWeight: '800', color: '#1a1a1a', margin: '0 0 14px 0', lineHeight: '1.15' }}>Cara Memesan di Blakitchen</h1>
-            <p style={{ fontSize: '15px', color: '#374151', margin: 0, lineHeight: '1.6' }}>Pesan makanan favoritmu dalam 6 langkah mudah. Tidak perlu buat akun — cukup isi Formulir Pesanan dan Lakukan Pembayaran!</p>
+            <p style={{ fontSize: '15px', color: 'rgba(255,255,255,0.7)', margin: '0 0 8px 0' }}>Halo , warga {country}</p>
+            <h1 style={{ fontSize: '42px', fontWeight: '800', color: '#fff', margin: '0 0 14px 0', lineHeight: '1.15' }}>Cara Memesan di Blakitchen</h1>
+            <p style={{ fontSize: '15px', color: 'rgba(255,255,255,0.8)', margin: 0, lineHeight: '1.6' }}>Pesan makanan favoritmu dalam 6 langkah mudah. Tidak perlu buat akun — cukup isi Formulir Pesanan dan Lakukan Pembayaran!</p>
           </div>
         </div>
       </div>

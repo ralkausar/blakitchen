@@ -10,7 +10,9 @@ export default function Navbar() {
   const [mounted, setMounted] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
+  const [showCartClearedToast, setShowCartClearedToast] = useState(false)
   const items = useCartStore((state) => state.items)
+  const syncLocation = useCartStore((state) => state.syncLocation)
   const totalItems = items.reduce((sum, i) => sum + i.qty, 0)
   const t = useTranslation(location)
 
@@ -36,7 +38,14 @@ export default function Navbar() {
   async function fetchLocation() {
     const res = await fetch('/api/locations')
     const data = await res.json()
-    if (data.location) setLocation(data.location)
+    if (data.location) {
+      setLocation(data.location)
+      const cartWasCleared = syncLocation(data.location.currency)
+      if (cartWasCleared) {
+        setShowCartClearedToast(true)
+        setTimeout(() => setShowCartClearedToast(false), 4000)
+      }
+    }
   }
 
   const links = [
@@ -45,6 +54,24 @@ export default function Navbar() {
     { href: '/tentang-kami', label: t.nav_tentang_kami },
     { href: '/cek-pesanan', label: t.nav_cek_pesanan }
   ]
+
+  const Toast = () => showCartClearedToast ? (
+    <div style={{
+      position: 'fixed', top: '80px', right: '24px', zIndex: 9999,
+      backgroundColor: '#1a1a1a', color: '#fff', borderRadius: '12px',
+      padding: '14px 20px', fontSize: '13px', fontWeight: '600',
+      boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
+      display: 'flex', alignItems: 'center', gap: '10px', maxWidth: '320px'
+    }}>
+      <span style={{ fontSize: '18px' }}>🔄</span>
+      <div>
+        <div>Lokasi berubah</div>
+        <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px', fontWeight: '400' }}>
+          Keranjang dikosongkan karena menu berbeda antar lokasi.
+        </div>
+      </div>
+    </div>
+  ) : null
 
   if (mounted && isMobile) {
     return (
@@ -94,6 +121,7 @@ export default function Navbar() {
             })}
           </div>
         )}
+        <Toast />
       </nav>
     )
   }
@@ -146,6 +174,7 @@ export default function Navbar() {
           </a>
         </div>
       </div>
+      <Toast />
     </nav>
   )
 }

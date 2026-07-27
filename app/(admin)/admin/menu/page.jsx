@@ -2,15 +2,15 @@
 import { useState, useEffect } from 'react'
 
 const CATEGORIES = [
-  { value: 'makanan_berat',   label: 'Makanan Berat' },
-  { value: 'makanan_ringan',  label: 'Makanan Ringan' },
-  { value: 'makanan_penutup', label: 'Makanan Penutup' },
-  { value: 'minuman',         label: 'Minuman' },
+  { value: 'Makanan Berat',  label: 'Makanan Berat' },
+  { value: 'Makanan Ringan', label: 'Makanan Ringan' },
+  { value: 'Minuman',        label: 'Minuman' },
+  { value: 'Tambahan',       label: 'Tambahan' },
 ]
 
 const EMPTY_FORM = {
   name: '', description: '', price_my: '', price_id: '',
-  category: 'makanan_berat', image_url: '', is_available: true,
+  category: 'Mercon', image_url: '', is_available: true,
   countries: ['ID', 'MY'] // default: tersedia di kedua negara
 }
 
