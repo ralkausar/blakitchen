@@ -10,8 +10,8 @@ const CATEGORIES = [
 
 const EMPTY_FORM = {
   name: '', description: '', price_my: '', price_id: '',
-  category: 'Mercon', image_url: '', is_available: true,
-  countries: ['ID', 'MY'] // default: tersedia di kedua negara
+  category: 'Makanan Berat', image_url: '', is_available: true,
+  countries: ['ID', 'MY']
 }
 
 const statusBadge = (available) => ({
