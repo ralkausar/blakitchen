@@ -1,4 +1,4 @@
-import HomeClient from './components/HomeClient'
+import HomeClient from '@/app/(customer)/components/HomeClient'
 
 export default function HomePage() {
   return <HomeClient />
