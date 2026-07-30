@@ -91,7 +91,14 @@ export default function OrderPage() {
     else if (form.whatsapp.replace(/[^0-9]/g, '').length < 8) newErrors.whatsapp = t.order_err_whatsapp_invalid
     if (!form.negara) newErrors.negara = t.order_err_negara
     if (!form.buktiFile) newErrors.buktiFile = t.order_err_bukti
-    if (!form.pickupDate) newErrors.pickupDate = t.order_err_tanggal
+    if (!form.pickupDate) {
+      newErrors.pickupDate = t.order_err_tanggal
+    } else {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const selected = new Date(form.pickupDate)
+      if (selected < today) newErrors.pickupDate = 'Tanggal tidak boleh di masa lalu'
+    }
     if (!form.alamat.trim()) newErrors.alamat = t.order_err_alamat
     if (items.length === 0) newErrors.items = t.order_err_items
     return newErrors
@@ -259,6 +266,7 @@ export default function OrderPage() {
                 <input
                   type="date"
                   name="pickupDate"
+                  min={new Date().toISOString().split('T')[0]}
                   min={new Date().toISOString().split('T')[0]}
                   value={form.pickupDate}
                   onChange={handleChange}
