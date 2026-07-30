@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createClient as createAdmin } from '@supabase/supabase-js'
 import { getActiveKitchenAndLocation } from '@/lib/getActiveKitchen'
 import { NextResponse } from 'next/server'
 
@@ -8,6 +9,13 @@ const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' }
 export async function POST(request) {
   try {
     const supabase = await createClient()
+
+    // Admin client pakai service role — bypass RLS untuk verifikasi menu & lokasi
+    const supabaseAdmin = createAdmin(
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.SUPABASE_SERVICE_ROLE_KEY
+    )
+
     const body = await request.json()
     const {
       customer_name, customer_whatsapp,
@@ -32,22 +40,21 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Tidak ada kitchen yang aktif' }, { status: 400, headers: NO_STORE })
     }
 
-    // ── Hitung harga & currency di SERVER berdasarkan lokasi ─────
-    // Ambil semua menu yang ada di items untuk verifikasi harga
+    // ── Verifikasi menu dari database (pakai admin client, bypass RLS) ──
     const menuIds = items.map(i => i.menu_id).filter(Boolean)
     if (menuIds.length !== items.length)
       return NextResponse.json({ error: 'Data item tidak valid' }, { status: 400, headers: NO_STORE })
 
-    const { data: dbMenus, error: menuError } = await supabase
+    const { data: dbMenus, error: menuError } = await supabaseAdmin
       .from('menus')
-      .select('id, price_rp, price_rm, is_available')
+      .select('id, price_rp, price_my, is_available')
       .in('id', menuIds)
 
     if (menuError || !dbMenus)
       return NextResponse.json({ error: 'Gagal memverifikasi menu' }, { status: 500, headers: NO_STORE })
 
-    // Verifikasi lokasi & tentukan currency dari DB
-    const { data: locData, error: locError } = await supabase
+    // ── Verifikasi lokasi & tentukan currency dari DB ─────────────
+    const { data: locData, error: locError } = await supabaseAdmin
       .from('locations')
       .select('id, currency')
       .eq('id', location_id)
@@ -59,7 +66,7 @@ export async function POST(request) {
 
     const currency = locData.currency  // 'RM' atau 'Rp' dari database, bukan dari client
 
-    // Hitung total_price di server
+    // ── Hitung total_price di server ──────────────────────────────
     let serverTotal = 0
     const verifiedItems = []
     for (const item of items) {
@@ -68,7 +75,7 @@ export async function POST(request) {
       if (!dbMenu.is_available) return NextResponse.json({ error: 'Salah satu menu tidak tersedia' }, { status: 400, headers: NO_STORE })
       const qty = parseInt(item.qty)
       if (!qty || qty < 1) return NextResponse.json({ error: 'Qty tidak valid' }, { status: 400, headers: NO_STORE })
-      const unitPrice = currency === 'RM' ? dbMenu.price_rm : dbMenu.price_rp
+      const unitPrice = currency === 'RM' ? dbMenu.price_my : dbMenu.price_rp
       serverTotal += (unitPrice || 0) * qty
       verifiedItems.push({
         menu_id: dbMenu.id,
@@ -79,23 +86,23 @@ export async function POST(request) {
       })
     }
 
-    // ── Generate order_code di server (kuat, bukan Math.random) ──
+    // ── Generate order_code di server ─────────────────────────────
     const { randomBytes } = await import('crypto')
     const now = new Date()
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '')
-    const suffix = randomBytes(3).toString('hex').toUpperCase()  // 6 karakter hex = 16^6 = 16 juta kemungkinan
+    const suffix = randomBytes(3).toString('hex').toUpperCase()
     let order_code = `BLK-${dateStr}-${suffix}`
 
     // Pastikan unik (retry max 3x)
     for (let attempt = 0; attempt < 3; attempt++) {
-      const { data: existing } = await supabase.from('orders').select('id').eq('order_code', order_code).single()
+      const { data: existing } = await supabaseAdmin.from('orders').select('id').eq('order_code', order_code).single()
       if (!existing) break
       const newSuffix = randomBytes(3).toString('hex').toUpperCase()
       order_code = `BLK-${dateStr}-${newSuffix}`
     }
 
     // ── Insert order ──────────────────────────────────────────────
-    const { data: order, error: orderError } = await supabase
+    const { data: order, error: orderError } = await supabaseAdmin
       .from('orders')
       .insert({
         order_code,
@@ -112,14 +119,14 @@ export async function POST(request) {
         bukti_url,
         kitchen_id:         kitchen.id
       })
-      .select('id, order_code, status, total_price, currency')  // hanya return field non-sensitif
+      .select('id, order_code, status, total_price, currency')
       .single()
 
     if (orderError) return NextResponse.json({ error: 'Gagal membuat pesanan' }, { status: 500, headers: NO_STORE })
 
     // ── Insert items ──────────────────────────────────────────────
     const orderItems = verifiedItems.map(item => ({ ...item, order_id: order.id }))
-    const { error: itemsError } = await supabase.from('order_items').insert(orderItems)
+    const { error: itemsError } = await supabaseAdmin.from('order_items').insert(orderItems)
     if (itemsError) return NextResponse.json({ error: 'Gagal menyimpan item' }, { status: 500, headers: NO_STORE })
 
     return NextResponse.json(
