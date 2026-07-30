@@ -203,7 +203,12 @@ export default function OrderPage() {
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: '24px' }}>
+        <div className="order-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: '24px' }}>
+          <style>{`
+            @media (min-width: 800px) {
+              .order-grid { grid-template-columns: 1fr 400px !important; }
+            }
+          `}</style>
           <div>
             {/* ── DATA DIRI ── */}
             <div style={{ background: '#fff', borderRadius: '16px', padding: '28px', marginBottom: '20px', boxShadow: '0 2px 16px rgba(0,0,0,0.05)' }}>
