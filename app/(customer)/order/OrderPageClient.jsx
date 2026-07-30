@@ -155,8 +155,14 @@ export default function OrderPage() {
         formDataUpload.append('orderCode', code)
         const uploadRes = await fetch('/api/upload-bukti', { method: 'POST', body: formDataUpload })
         if (!uploadRes.ok) {
-          // Upload gagal tapi order sudah dibuat — arahkan ke sukses dengan pesan
           console.warn('Upload bukti gagal tapi order sudah dibuat:', code)
+        } else {
+          const uploadData = await uploadRes.json()
+          await fetch('/api/orders', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_code: code, bukti_url: uploadData.url })
+          })
         }
       }
 

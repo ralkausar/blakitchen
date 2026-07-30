@@ -172,3 +172,30 @@ export async function GET() {
     return NextResponse.json({ error: 'Terjadi kesalahan server' }, { status: 500, headers: NO_STORE })
   }
 }
+// PATCH — update bukti_url setelah upload
+export async function PATCH(request) {
+  const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' }
+  try {
+    const supabaseAdmin = createAdmin(
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.SUPABASE_SERVICE_ROLE_KEY
+    )
+    const { order_code, bukti_url } = await request.json()
+    if (!order_code || !bukti_url)
+      return NextResponse.json({ error: 'Data tidak lengkap' }, { status: 400, headers: NO_STORE })
+    const { data: existing, error: findError } = await supabaseAdmin
+      .from('orders').select('id, status').eq('order_code', order_code).single()
+    if (findError || !existing)
+      return NextResponse.json({ error: 'Pesanan tidak ditemukan' }, { status: 404, headers: NO_STORE })
+    if (existing.status !== 'pending')
+      return NextResponse.json({ error: 'Pesanan tidak dapat diubah' }, { status: 400, headers: NO_STORE })
+    const { error: updateError } = await supabaseAdmin
+      .from('orders').update({ bukti_url }).eq('order_code', order_code)
+    if (updateError)
+      return NextResponse.json({ error: 'Gagal update bukti' }, { status: 500, headers: NO_STORE })
+    return NextResponse.json({ success: true }, { headers: NO_STORE })
+  } catch (err) {
+    console.error('[PATCH /api/orders]', err)
+    return NextResponse.json({ error: 'Terjadi kesalahan server' }, { status: 500, headers: NO_STORE })
+  }
+}
