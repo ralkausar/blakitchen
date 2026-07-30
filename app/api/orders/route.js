@@ -47,7 +47,7 @@ export async function POST(request) {
 
     const { data: dbMenus, error: menuError } = await supabaseAdmin
       .from('menus')
-      .select('id, price_rp, price_my, is_available')
+      .select('id, price_id, price_my, is_available')
       .in('id', menuIds)
 
     if (menuError || !dbMenus) {
@@ -77,7 +77,7 @@ export async function POST(request) {
       if (!dbMenu.is_available) return NextResponse.json({ error: 'Salah satu menu tidak tersedia' }, { status: 400, headers: NO_STORE })
       const qty = parseInt(item.qty)
       if (!qty || qty < 1) return NextResponse.json({ error: 'Qty tidak valid' }, { status: 400, headers: NO_STORE })
-      const unitPrice = currency === 'RM' ? dbMenu.price_my : dbMenu.price_rp
+      const unitPrice = currency === 'RM' ? dbMenu.price_my : dbMenu.price_id
       serverTotal += (unitPrice || 0) * qty
       verifiedItems.push({
         menu_id: dbMenu.id,
