@@ -50,8 +50,10 @@ export async function POST(request) {
       .select('id, price_rp, price_my, is_available')
       .in('id', menuIds)
 
-    if (menuError || !dbMenus)
-      return NextResponse.json({ error: 'Gagal memverifikasi menu' }, { status: 500, headers: NO_STORE })
+    if (menuError || !dbMenus) {
+      console.error('[orders] menuError:', JSON.stringify(menuError))
+      return NextResponse.json({ error: 'Gagal memverifikasi menu', detail: menuError?.message }, { status: 500, headers: NO_STORE })
+    }
 
     // ── Verifikasi lokasi & tentukan currency dari DB ─────────────
     const { data: locData, error: locError } = await supabaseAdmin
