@@ -14,8 +14,25 @@ const lora = Lora({
 })
 
 export const metadata = {
-  title: 'Blakitchen — Pre-Order Masakan Rumahan',
-  description: 'Pre-order masakan rumahan khas Indonesia untuk warga Malaysia dan Jabodetabek',
+  metadataBase: new URL('https://blakitchen.vercel.app'),
+  title: {
+    default: 'Blakitchen — Pre-Order Masakan Rumahan',
+    template: '%s | Blakitchen'
+  },
+  description: 'Pre-order masakan rumahan khas Indonesia untuk warga Malaysia dan Jabodetabek. Pesan sekarang, nikmati cita rasa rumah.',
+  keywords: ['masakan rumahan', 'pre-order makanan', 'masakan Indonesia', 'catering Malaysia', 'blakitchen'],
+  openGraph: {
+    title: 'Blakitchen — Pre-Order Masakan Rumahan',
+    description: 'Pre-order masakan rumahan khas Indonesia untuk warga Malaysia dan Jabodetabek.',
+    url: 'https://blakitchen.vercel.app',
+    siteName: 'Blakitchen',
+    locale: 'id_ID',
+    type: 'website',
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 }
 
 export default function RootLayout({ children }) {

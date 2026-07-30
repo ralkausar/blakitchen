@@ -2,71 +2,164 @@ import { createClient } from '@/lib/supabase/server'
 import { getActiveKitchenAndLocation } from '@/lib/getActiveKitchen'
 import { NextResponse } from 'next/server'
 
+// Semua response order: no-store agar tidak di-cache CDN/shared proxy
+const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' }
+
 export async function POST(request) {
   try {
     const supabase = await createClient()
     const body = await request.json()
     const {
-      order_code, customer_name, customer_whatsapp,
-      customer_country, notes, pickup_date, address, total_price, currency,
-      location_id, status, items, bukti_url
+      customer_name, customer_whatsapp,
+      customer_country, notes, pickup_date, address,
+      location_id, items, bukti_url
     } = body
 
+    // ── Validasi input dasar ──────────────────────────────────────
+    if (!customer_name?.trim())      return NextResponse.json({ error: 'Nama diperlukan' },      { status: 400, headers: NO_STORE })
+    if (!customer_whatsapp?.trim())  return NextResponse.json({ error: 'WhatsApp diperlukan' },  { status: 400, headers: NO_STORE })
+    if (!customer_country)           return NextResponse.json({ error: 'Negara diperlukan' },    { status: 400, headers: NO_STORE })
+    if (!pickup_date)                return NextResponse.json({ error: 'Tanggal diperlukan' },   { status: 400, headers: NO_STORE })
+    if (!bukti_url)                  return NextResponse.json({ error: 'Bukti pembayaran diperlukan' }, { status: 400, headers: NO_STORE })
+    if (!Array.isArray(items) || items.length === 0)
+      return NextResponse.json({ error: 'Item pesanan kosong' }, { status: 400, headers: NO_STORE })
+
+    // ── Ambil kitchen aktif ───────────────────────────────────────
     let kitchen
     try {
-      ({ kitchen } = await getActiveKitchenAndLocation())
-    } catch (err) {
-      return NextResponse.json({ error: 'Tidak ada kitchen yang aktif saat ini' }, { status: 400 })
+      ;({ kitchen } = await getActiveKitchenAndLocation())
+    } catch {
+      return NextResponse.json({ error: 'Tidak ada kitchen yang aktif' }, { status: 400, headers: NO_STORE })
     }
 
+    // ── Hitung harga & currency di SERVER berdasarkan lokasi ─────
+    // Ambil semua menu yang ada di items untuk verifikasi harga
+    const menuIds = items.map(i => i.menu_id).filter(Boolean)
+    if (menuIds.length !== items.length)
+      return NextResponse.json({ error: 'Data item tidak valid' }, { status: 400, headers: NO_STORE })
+
+    const { data: dbMenus, error: menuError } = await supabase
+      .from('menus')
+      .select('id, price_rp, price_rm, is_available')
+      .in('id', menuIds)
+
+    if (menuError || !dbMenus)
+      return NextResponse.json({ error: 'Gagal memverifikasi menu' }, { status: 500, headers: NO_STORE })
+
+    // Verifikasi lokasi & tentukan currency dari DB
+    const { data: locData, error: locError } = await supabase
+      .from('locations')
+      .select('id, currency')
+      .eq('id', location_id)
+      .eq('kitchen_id', kitchen.id)
+      .single()
+
+    if (locError || !locData)
+      return NextResponse.json({ error: 'Lokasi tidak valid' }, { status: 400, headers: NO_STORE })
+
+    const currency = locData.currency  // 'RM' atau 'Rp' dari database, bukan dari client
+
+    // Hitung total_price di server
+    let serverTotal = 0
+    const verifiedItems = []
+    for (const item of items) {
+      const dbMenu = dbMenus.find(m => m.id === item.menu_id)
+      if (!dbMenu) return NextResponse.json({ error: `Menu tidak ditemukan: ${item.menu_id}` }, { status: 400, headers: NO_STORE })
+      if (!dbMenu.is_available) return NextResponse.json({ error: 'Salah satu menu tidak tersedia' }, { status: 400, headers: NO_STORE })
+      const qty = parseInt(item.qty)
+      if (!qty || qty < 1) return NextResponse.json({ error: 'Qty tidak valid' }, { status: 400, headers: NO_STORE })
+      const unitPrice = currency === 'RM' ? dbMenu.price_rm : dbMenu.price_rp
+      serverTotal += (unitPrice || 0) * qty
+      verifiedItems.push({
+        menu_id: dbMenu.id,
+        menu_name: item.menu_name || '',
+        qty,
+        price: unitPrice,
+        note: item.note?.slice(0, 200) || null
+      })
+    }
+
+    // ── Generate order_code di server (kuat, bukan Math.random) ──
+    const { randomBytes } = await import('crypto')
+    const now = new Date()
+    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '')
+    const suffix = randomBytes(3).toString('hex').toUpperCase()  // 6 karakter hex = 16^6 = 16 juta kemungkinan
+    let order_code = `BLK-${dateStr}-${suffix}`
+
+    // Pastikan unik (retry max 3x)
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data: existing } = await supabase.from('orders').select('id').eq('order_code', order_code).single()
+      if (!existing) break
+      const newSuffix = randomBytes(3).toString('hex').toUpperCase()
+      order_code = `BLK-${dateStr}-${newSuffix}`
+    }
+
+    // ── Insert order ──────────────────────────────────────────────
     const { data: order, error: orderError } = await supabase
       .from('orders')
       .insert({
-        order_code, customer_name, customer_whatsapp,
-        customer_country, notes, pickup_date: pickup_date || null, address: address || null, total_price, currency,
-        location_id, status: status || 'pending', bukti_url,
-        kitchen_id: kitchen.id
+        order_code,
+        customer_name:      customer_name.trim().slice(0, 100),
+        customer_whatsapp:  customer_whatsapp.replace(/[^0-9+]/g, '').slice(0, 20),
+        customer_country,
+        notes:              notes?.slice(0, 500) || null,
+        pickup_date:        pickup_date || null,
+        address:            address?.trim().slice(0, 300) || null,
+        total_price:        serverTotal,
+        currency,
+        location_id,
+        status:             'pending',
+        bukti_url,
+        kitchen_id:         kitchen.id
       })
-      .select()
+      .select('id, order_code, status, total_price, currency')  // hanya return field non-sensitif
       .single()
-    if (orderError) return NextResponse.json({ error: orderError.message }, { status: 500 })
 
-    if (items && items.length > 0) {
-      const orderItems = items.map(item => ({
-        order_id: order.id,
-        menu_id: item.menu_id,
-        menu_name: item.menu_name,
-        qty: item.qty,
-        price: item.price,
-        note: item.note || null
-      }))
-      const { error: itemsError } = await supabase.from('order_items').insert(orderItems)
-      if (itemsError) return NextResponse.json({ error: itemsError.message }, { status: 500 })
-    }
-    return NextResponse.json({ success: true, order })
+    if (orderError) return NextResponse.json({ error: 'Gagal membuat pesanan' }, { status: 500, headers: NO_STORE })
+
+    // ── Insert items ──────────────────────────────────────────────
+    const orderItems = verifiedItems.map(item => ({ ...item, order_id: order.id }))
+    const { error: itemsError } = await supabase.from('order_items').insert(orderItems)
+    if (itemsError) return NextResponse.json({ error: 'Gagal menyimpan item' }, { status: 500, headers: NO_STORE })
+
+    return NextResponse.json(
+      { success: true, order: { order_code: order.order_code, status: order.status } },
+      { headers: NO_STORE }
+    )
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    console.error('[POST /api/orders]', err)
+    return NextResponse.json({ error: 'Terjadi kesalahan server' }, { status: 500, headers: NO_STORE })
   }
 }
 
+// GET hanya untuk admin — wajib terautentikasi
 export async function GET() {
   try {
-    let kitchen
-    try {
-      ({ kitchen } = await getActiveKitchenAndLocation())
-    } catch (err) {
-      return NextResponse.json({ error: 'Tidak ada kitchen yang aktif saat ini' }, { status: 400 })
+    const supabase = await createClient()
+
+    // ── Wajib login ───────────────────────────────────────────────
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
     }
 
-    const supabase = await createClient()
+    let kitchen
+    try {
+      ;({ kitchen } = await getActiveKitchenAndLocation())
+    } catch {
+      return NextResponse.json({ error: 'Tidak ada kitchen yang aktif' }, { status: 400, headers: NO_STORE })
+    }
+
     const { data, error } = await supabase
       .from('orders')
       .select('*, order_items(*)')
       .eq('kitchen_id', kitchen.id)
       .order('created_at', { ascending: false })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ orders: data })
+
+    if (error) return NextResponse.json({ error: 'Gagal memuat pesanan' }, { status: 500, headers: NO_STORE })
+    return NextResponse.json({ orders: data }, { headers: NO_STORE })
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    console.error('[GET /api/orders]', err)
+    return NextResponse.json({ error: 'Terjadi kesalahan server' }, { status: 500, headers: NO_STORE })
   }
 }

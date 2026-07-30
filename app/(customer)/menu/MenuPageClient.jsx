@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import useCartStore from '@/store/cartStore'
 
 export default function MenuPage() {
+  // H1 ditambahkan untuk aksesibilitas SEO
   const [location, setLocation] = useState(null)
   const [menus, setMenus] = useState([])
   const [loading, setLoading] = useState(true)

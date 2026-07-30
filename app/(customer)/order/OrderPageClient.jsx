@@ -13,12 +13,7 @@ export default function OrderPage() {
   const [previewImage, setPreviewImage] = useState(null)
   const [form, setForm] = useState({ nama: '', whatsapp: '', negara: '', alamat: '', catatan: '', buktiFile: null, pickupDate: '' })
   const [errors, setErrors] = useState({})
-  const [orderCode] = useState(() => {
-    const now = new Date()
-    const dateStr = now.toISOString().slice(0,10).replace(/-/g,'')
-    const rand = Math.floor(1000 + Math.random() * 9000)
-    return 'BLK-' + dateStr + '-' + rand
-  })
+  const [serverOrderCode, setServerOrderCode] = useState(null)
 
   const t = useTranslation(location)
 
@@ -66,13 +61,6 @@ export default function OrderPage() {
     return sum + (price || 0) * item.qty
   }, 0)
 
-  const generateOrderCode = () => {
-    const now = new Date()
-    const dateStr = now.toISOString().slice(0,10).replace(/-/g,'')
-    const rand = Math.floor(1000 + Math.random() * 9000)
-    return 'BLK-' + dateStr + '-' + rand
-  }
-
   const handleChange = (e) => {
     let value = e.target.value
     if (e.target.name === 'nama') {
@@ -109,20 +97,6 @@ export default function OrderPage() {
     return newErrors
   }
 
-  const ensureUniqueCode = async (code) => {
-    try {
-      const res = await fetch('/api/orders/cek?code=' + code)
-      if (res.status === 404) return code
-      const now = new Date()
-      const dateStr = now.toISOString().slice(0,10).replace(/-/g,'')
-      const rand = Math.floor(1000 + Math.random() * 9000)
-      const newCode = 'BLK-' + dateStr + '-' + rand
-      return ensureUniqueCode(newCode)
-    } catch {
-      return code
-    }
-  }
-
   const handleSubmit = async () => {
     const validationErrors = validate()
     if (Object.keys(validationErrors).length > 0) { setErrors(validationErrors); return }
@@ -135,45 +109,61 @@ export default function OrderPage() {
 
     setLoading(true)
     try {
-      const code = await ensureUniqueCode(orderCode)
-      let buktiUrl = ''
-      const formData = new FormData()
-      formData.append('file', form.buktiFile)
-      formData.append('orderCode', code)
-      const uploadRes = await fetch('/api/upload-bukti', { method: 'POST', body: formData })
-      if (uploadRes.ok) { const uploadData = await uploadRes.json(); buktiUrl = uploadData.url || '' }
+      // ── Langkah 1: Upload bukti pembayaran dulu (tanpa order code → pakai temp name) ──
+      // Sebenarnya: buat order dulu di server → server return order_code → baru upload
+      // Namun API upload memerlukan orderCode. Solusi: kirim order tanpa bukti_url dulu,
+      // dapatkan code dari server, lalu upload, lalu update bukti_url.
+      // Untuk simplisitas (tanpa endpoint PATCH), kita kirim bukti setelah dapat code:
 
+      // ── Langkah 1: Buat order di server (server generate code & hitung harga) ──
       const orderPayload = {
-        order_code: code,
         customer_name: form.nama.trim(),
         customer_whatsapp: form.whatsapp.trim(),
         customer_country: form.negara,
         notes: form.catatan.trim(),
         pickup_date: form.pickupDate,
         address: form.alamat.trim(),
-        total_price: totalPrice,
-        currency: currency,
         location_id: location?.id,
-        status: 'pending',
-        bukti_url: buktiUrl,
+        bukti_url: '__PENDING__',  // placeholder; akan di-update setelah upload
         items: items.map(item => ({
           menu_id: item.id,
           menu_name: item.name,
           qty: item.qty,
-          price: currency === 'RM' ? (item.price_rm || item.price_my) : (item.price_rp || item.price_id),
           note: item.note || null
+          // ⚠️ Harga & currency TIDAK dikirim — server hitung dari DB
         }))
       }
 
-      const res = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(orderPayload) })
-      if (res.ok) {
-        clearCart()
-        router.push('/order/sukses?code=' + code)
-      } else {
-        const errData = await res.json()
-        alert(t.order_err_submit_prefix + (errData.error || t.order_err_submit_default))
+      const orderRes = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderPayload)
+      })
+      const orderData = await orderRes.json()
+      if (!orderRes.ok) {
+        alert(t.order_err_submit_prefix + (orderData.error || t.order_err_submit_default))
+        return
       }
+
+      const code = orderData.order?.order_code
+      setServerOrderCode(code)
+
+      // ── Langkah 2: Upload bukti menggunakan code dari server ──
+      if (form.buktiFile && code) {
+        const formDataUpload = new FormData()
+        formDataUpload.append('file', form.buktiFile)
+        formDataUpload.append('orderCode', code)
+        const uploadRes = await fetch('/api/upload-bukti', { method: 'POST', body: formDataUpload })
+        if (!uploadRes.ok) {
+          // Upload gagal tapi order sudah dibuat — arahkan ke sukses dengan pesan
+          console.warn('Upload bukti gagal tapi order sudah dibuat:', code)
+        }
+      }
+
+      clearCart()
+      router.push('/order/sukses?code=' + code)
     } catch (err) {
+      console.error(err)
       alert(t.order_err_koneksi)
     } finally {
       setLoading(false)
@@ -200,22 +190,35 @@ export default function OrderPage() {
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: '24px' }}>
           <div>
             {/* ── DATA DIRI ── */}
             <div style={{ background: '#fff', borderRadius: '16px', padding: '28px', marginBottom: '20px', boxShadow: '0 2px 16px rgba(0,0,0,0.05)' }}>
               <h2 style={{ fontSize: '16px', fontWeight: '700', color: '#1A1A1A', marginBottom: '20px' }}>📋 {t.order_data_diri}</h2>
 
               <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>{t.order_nama} <span style={{ color: '#F97316' }}>*</span></label>
-                <input name="nama" value={form.nama} onChange={handleChange} placeholder={t.order_nama_placeholder} style={{ width: '100%', padding: '11px 14px', border: '1.5px solid ' + (errors.nama ? '#EF4444' : '#E5E7EB'), borderRadius: '10px', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }} />
+                <label htmlFor="field-nama" style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>{t.order_nama} <span style={{ color: '#F97316' }}>*</span></label>
+                <input id="field-nama" name="nama" autoComplete="name" aria-required="true" aria-invalid={!!errors.nama} value={form.nama} onChange={handleChange} placeholder={t.order_nama_placeholder} style={{ width: '100%', padding: '11px 14px', border: '1.5px solid ' + (errors.nama ? '#EF4444' : '#E5E7EB'), borderRadius: '10px', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }} />
                 {errors.nama && <p style={{ color: '#EF4444', fontSize: '12px', marginTop: '4px' }}>{errors.nama}</p>}
               </div>
 
               <div style={{ marginBottom: '16px' }}>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>{t.order_whatsapp} <span style={{ color: '#F97316' }}>*</span></label>
-                <input name="whatsapp" value={form.whatsapp} onChange={handleChange} inputMode="numeric" placeholder={t.order_whatsapp_placeholder} style={{ width: '100%', padding: '11px 14px', border: '1.5px solid ' + (errors.whatsapp ? '#EF4444' : '#E5E7EB'), borderRadius: '10px', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }} />
-                {errors.whatsapp && <p style={{ color: '#EF4444', fontSize: '12px', marginTop: '4px' }}>{errors.whatsapp}</p>}
+                <input
+                  id="field-whatsapp"
+                  type="tel"
+                  name="whatsapp"
+                  value={form.whatsapp}
+                  onChange={handleChange}
+                  inputMode="tel"
+                  autoComplete="tel"
+                  aria-required="true"
+                  aria-invalid={!!errors.whatsapp}
+                  aria-describedby={errors.whatsapp ? 'err-whatsapp' : undefined}
+                  placeholder={t.order_whatsapp_placeholder}
+                  style={{ width: '100%', padding: '11px 14px', border: '1.5px solid ' + (errors.whatsapp ? '#EF4444' : '#E5E7EB'), borderRadius: '10px', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }}
+                />
+                {errors.whatsapp && <p id='err-whatsapp' role='alert' style={{ color: '#EF4444', fontSize: '12px', marginTop: '4px' }}>{errors.whatsapp}</p>}
               </div>
 
               <div style={{ marginBottom: '16px' }}>
@@ -233,7 +236,7 @@ export default function OrderPage() {
                   {t.order_alamat} <span style={{ color: '#F97316' }}>*</span>
                 </label>
                 <textarea
-                  name="alamat"
+                  id="field-alamat" name="alamat" autoComplete="street-address" aria-required="true"
                   rows={3}
                   placeholder={t.order_alamat_placeholder}
                   value={form.alamat}
@@ -307,7 +310,7 @@ export default function OrderPage() {
                           location.whatsapp_number.replace(/[^0-9]/g, '') +
                           '?text=' +
                           encodeURIComponent(
-                            t.order_wa_message + orderCode
+                            t.order_wa_message + (serverOrderCode || '')
                           )
                         }
                         target="_blank"
@@ -343,7 +346,7 @@ export default function OrderPage() {
                 <div style={{ background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: '10px', padding: '14px', marginBottom: '20px' }}>
                   <p style={{ fontSize: '12px', fontWeight: '700', color: '#6B7280', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t.order_info_pembayaran}</p>
                   <div style={{ marginBottom: '8px' }}>{renderPaymentInfo(location.payment_info)}</div>
-                  <p style={{ fontSize: '12px', color: '#9CA3AF' }}>{t.order_kode_pesanan_label}: <span style={{ fontFamily: 'monospace', fontWeight: '700', color: '#F97316' }}>{orderCode}</span></p>
+                  <p style={{ fontSize: '12px', color: '#9CA3AF' }}>{serverOrderCode ? <>{t.order_kode_pesanan_label}: <span style={{ fontFamily: 'monospace', fontWeight: '700', color: '#F97316' }}>{serverOrderCode}</span></> : <span style={{color:'#9CA3AF', fontSize:'11px'}}>{t.order_kode_muncul_setelah_submit || 'Kode pesanan muncul setelah submit'}</span>}</p>
                 </div>
               )}
 

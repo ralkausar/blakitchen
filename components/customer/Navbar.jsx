@@ -78,7 +78,7 @@ export default function Navbar() {
       <nav style={{ backgroundColor: '#fff', borderBottom: '1px solid #f3f4f6', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '64px' }}>
           <a href="/">
-            <img src="/logo.png" alt="Blakitchen" style={{ height: '48px', width: 'auto' }} />
+            <img src="/logo.png" width={90} height={120} alt="Blakitchen" style={{ height: '48px', width: 'auto' }} />
           </a>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <a href="/keranjang" style={{ backgroundColor: '#111827', color: '#fff', borderRadius: '999px', padding: '8px 14px', fontSize: '12px', fontWeight: '700', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', position: 'relative' }}>
@@ -92,7 +92,7 @@ export default function Navbar() {
             <button
               onClick={() => setMenuOpen(!menuOpen)}
               style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', padding: '4px 6px', lineHeight: 1 }}
-              aria-label="Menu"
+              aria-label="Buka menu navigasi"
             >
               {menuOpen ? 'X' : '='}
             </button>
@@ -130,7 +130,7 @@ export default function Navbar() {
     <nav style={{ backgroundColor: '#fff', borderBottom: '1px solid #f3f4f6', position: 'sticky', top: 0, zIndex: 50 }}>
       <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '0 48px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <a href="/">
-          <img src="/logo.png" alt="Blakitchen" style={{ height: '120px', width: 'auto' }} />
+          <img src="/logo.png" width={90} height={120} alt="Blakitchen" style={{ height: '120px', width: 'auto' }} />
         </a>
         <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
           {links.map(function(link) {
